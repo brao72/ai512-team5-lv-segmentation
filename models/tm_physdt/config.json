@@ -1,0 +1,35 @@
+{
+ "order": 4,
+ "name": "Temporal Mamba + N1 + N2",
+ "role": "Final model",
+ "kind": "temporal",
+ "base": 16,
+ "temporal_levels": [
+  3,
+  4
+ ],
+ "weights": "model.pt",
+ "color": "#f2a600",
+ "reference": "unet",
+ "short": "The temporal model with two physiology-informed additions: a myocardial area-conservation loss and a cardiac-phase clock for Mamba's step size.",
+ "description": [
+  "N1: myocardium is nearly incompressible, so its area should stay roughly constant from ED to ES (median ES/ED ratio 0.97 on 500 expert pairs). Deviations beyond 5% are penalised on every unlabelled frame.",
+  "N2: Mamba's Δ is a time step. Here it is scaled by the fraction of the ED→ES contraction between frames (a cardiac-phase clock), with a learned strength κ per temporal level."
+ ],
+ "architecture": [
+  "As the Temporal Mamba U-Net, with Δ_t = softplus(W x_t + b) · (1 + κ(φ_t − 1)), φ_t the cardiac-phase clock"
+ ],
+ "training": {
+  "Data": "Same as the Temporal Mamba U-Net",
+  "Loss": "Temporal model's loss + 1.0 × myocardial area-conservation (tolerance 0.05)",
+  "Optimiser": "AdamW, one-cycle LR 1e-3",
+  "Epochs": "20, 2 sequences per step"
+ },
+ "notes": [
+  "Trained for 20 epochs (50 min), half the temporal model's budget."
+ ],
+ "citation": "Rao, Kharat, Patil. Physiology-Informed Temporal Mamba for Left-Ventricle Segmentation in Echocardiography. AI512 course project, 2026.",
+ "temporal_options": {
+  "clock": true
+ }
+}

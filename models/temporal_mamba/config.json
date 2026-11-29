@@ -1,0 +1,36 @@
+{
+ "order": 3,
+ "name": "Temporal Mamba U-Net",
+ "role": "Proposed model",
+ "kind": "temporal",
+ "base": 16,
+ "temporal_levels": [
+  3,
+  4
+ ],
+ "weights": "model.pt",
+ "color": "#00b894",
+ "reference": "unet",
+ "short": "Segments the whole ED→ES clip: Mamba scans each pixel position through time, forwards and backwards.",
+ "description": [
+  "Uses the video the other models ignore. Every frame of the ED→ES half-sequence is encoded by the U-Net's conv layers; at the two deepest levels a bidirectional Mamba runs across time at every spatial position, so the hard end-systole frame can draw on clearer earlier frames.",
+  "Trained semi-supervised: the expert labels at ED and ES, plus a physiological loss on the unlabelled frames in between — the LV area must change smoothly and must not grow during ejection."
+ ],
+ "architecture": [
+  "Input: the whole ED→ES half-sequence (10–42 frames), oriented with the Info file",
+  "Per-frame encoder/decoder: the U-Net's conv blocks",
+  "Levels 3 and 4: residual bidirectional temporal Mamba — LayerNorm, then forward (ED→ES) and backward (ES→ED) S6 scans over time, scaled by a learned per-channel factor",
+  "Output: 4-class masks for every frame; ED/ES are scored like the other models"
+ ],
+ "training": {
+  "Data": "800 training sequences (400 patients × 2 views); labels only at ED and ES",
+  "Loss": "CE + Dice on ED/ES + 1.0 × (10 · smoothness + 1 · monotonicity) on all frames",
+  "Optimiser": "AdamW, one-cycle LR 1e-3",
+  "Epochs": "40, 2 sequences per step",
+  "Frame sampling": "stride 1 or 2 at random, at most 24 frames per training clip"
+ },
+ "notes": [
+  "The intermediate-frame masks shipped with CAMUS are not expert tracings; they are used only as a pseudo-reference for temporal metrics, never for training."
+ ],
+ "citation": "Gu, Dao. Mamba: Linear-Time Sequence Modeling with Selective State Spaces. COLM 2024."
+}
