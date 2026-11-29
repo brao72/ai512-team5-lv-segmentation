@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EchoSeg</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --ink:#4A1D2B; --ink2:#6B3144; --gold:#C08552; --slate:#5E6472;
+  --paper:#F7F4F0; --card:#fff; --line:#E6DFD7; --dim:#8A8179;
+  --good:#2F6B4F; --bad:#A33B3B;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  --r:7px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--slate);font:15px/1.55 var(--font)}
+.wrap{max-width:1120px;margin:0 auto;padding:40px 28px 72px}
+h1,h2,h3{color:var(--ink);font-weight:600;margin:0}
+.mono,td.num,th.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* masthead */
+header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:28px}
+header h1{font-size:26px;letter-spacing:-.01em}
+header p{margin:2px 0 0;color:var(--dim);font-size:14px}
+.engine{font-size:12.5px;color:var(--dim)}
+.engine .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--line);margin-right:6px;vertical-align:1px}
+.engine.ok .dot{background:var(--good)}
+.engine.down .dot{background:var(--bad)}
+
+/* tabs */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;
+  padding:10px 16px 11px;color:var(--dim);cursor:pointer;white-space:nowrap;font-size:14.5px}
+.tab:hover{color:var(--ink2)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.tab .nw{font-size:12px;color:var(--dim);font-weight:400;margin-left:6px}
+
+/* model panel */
+.panel{padding:26px 0 8px}
+.panel .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.panel h2{font-size:20px}
+.panel .role{color:var(--dim);font-size:14px}
+.panel .desc{font-style:italic;margin:10px 0 6px;max-width:72ch;color:var(--slate)}
+.panel .cite{color:var(--dim);font-size:13px;margin:0;max-width:90ch}
+.stats{display:flex;flex-wrap:wrap;gap:8px 28px;margin:16px 0 0;padding:0;list-style:none;font-size:13px;color:var(--dim)}
+.stats b{font-family:var(--mono);font-weight:500;color:var(--ink);font-size:13.5px;margin-right:4px}
+
+/* cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;box-shadow:0 1px 1px rgba(74,29,43,.03)}
+section.card{margin-top:22px}
+.card h3{font-size:15.5px;margin-bottom:14px}
+
+/* source switch */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);padding:2px;background:var(--paper);margin-bottom:18px}
+.seg button{border:0;background:none;padding:6px 14px;border-radius:5px;cursor:pointer;color:var(--dim);font-size:14px}
+.seg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+
+/* drop zones */
+.zones{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.zone{border:1px dashed #D3C8BC;border-radius:var(--r);padding:22px 18px;background:var(--paper);cursor:pointer;
+  min-height:150px;display:flex;flex-direction:column;transition:border-color .12s,background-color .12s}
+.zone:hover,.zone.over{border-color:var(--ink);border-style:solid;background:#F3ECE6}
+.zone .zt{color:var(--ink);font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:8px}
+.zone .zt svg{flex:none}
+.zone .zt .opt{color:var(--dim);font-weight:400;font-size:13px}
+.zone .zh{color:var(--dim);font-size:13px;margin:4px 0 0}
+.zone ul{list-style:none;margin:12px 0 0;padding:0;font-size:13px}
+.zone li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line)}
+.zone li:first-child{border-top:0}
+.zone li .fn{font-family:var(--mono);font-size:12.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zone li .fs{font-family:var(--mono);font-size:12px;color:var(--dim);white-space:nowrap}
+.zone li.badf .fn{color:var(--bad)}
+.zone li .x{border:0;background:none;color:var(--dim);cursor:pointer;padding:0 4px;font-size:16px;line-height:1}
+.zone li .x:hover{color:var(--ink)}
+input[type=file]{display:none}
+
+.picker{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:end}
+.picker label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--dim)}
+.picker select{border:1px solid var(--line);border-radius:var(--r);background:var(--card);padding:7px 10px;color:var(--ink);min-width:150px}
+.picker .meta{font-size:13px;color:var(--dim);padding-bottom:8px}
+
+.opts{margin-top:16px;font-size:14px;display:flex;align-items:center;gap:8px}
+.opts input{accent-color:var(--ink);width:15px;height:15px;margin:0}
+
+/* action */
+.action{display:flex;align-items:center;gap:16px;margin-top:20px;flex-wrap:wrap}
+.btn{appearance:none;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:var(--r);
+  padding:10px 22px;font-weight:600;font-size:14.5px;cursor:pointer;display:inline-flex;align-items:center;gap:10px}
+.btn:hover:not(:disabled){background:var(--ink2);border-color:var(--ink2)}
+.btn:disabled{background:#E9E2DB;border-color:#E9E2DB;color:#A89E95;cursor:not-allowed}
+.btn.ghost{background:none;color:var(--ink);border-color:var(--line);font-weight:500;padding:9px 14px}
+.btn.ghost:hover:not(:disabled){background:var(--paper);border-color:var(--ink)}
+.hint{font-size:13px;color:var(--dim)}
+.status{font-size:13.5px;color:var(--ink);display:flex;align-items:center;gap:10px}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid #E6DFD7;border-top-color:var(--ink);animation:sp .8s linear infinite}
+.btn .spin{border-color:rgba(255,255,255,.35);border-top-color:#fff;width:14px;height:14px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.bar{height:2px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:18px;visibility:hidden}
+.bar.on{visibility:visible}
+.bar i{display:block;height:100%;width:35%;background:var(--ink);animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
+@media (prefers-reduced-motion:reduce){.spin,.bar i{animation:none}.bar i{width:100%;opacity:.4}}
+.err{color:var(--bad);font-size:14px;margin:14px 0 0}
+.note{color:var(--dim);font-style:italic;font-size:13.5px;margin:6px 0 0}
+
+/* results */
+.efblock{margin:0}
+.efblock h4{color:var(--ink);font-size:14px;margin:0 0 12px;font-weight:600}
+.summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 24px;margin:0 0 22px}
+.summary div{border-left:2px solid var(--line);padding-left:12px}
+.summary dt{font-size:12.5px;color:var(--dim)}
+.summary dd{margin:2px 0 0;font-family:var(--mono);color:var(--ink);font-size:15px}
+.summary dd small{color:var(--dim);font-size:12px}
+.res{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:24px;align-items:start}
+.viewer canvas{display:block;width:100%;border-radius:5px;background:#1c1416}
+.vctl{display:flex;align-items:center;gap:8px;margin-top:10px}
+.vctl input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
+.vctl .fl{font-family:var(--mono);font-size:12.5px;color:var(--ink);white-space:nowrap;text-align:right}
+.legend{display:flex;gap:18px;font-size:12.5px;color:var(--dim);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:18px;height:0;border-top:2px solid var(--gold)}
+.legend i.gt{border-top:2px dashed var(--slate)}
+.tblwrap{max-height:470px;overflow:auto;border:1px solid var(--line);border-radius:var(--r)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 9px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--card);color:var(--dim);font-weight:500;font-size:12.5px;z-index:1;box-shadow:0 1px 0 var(--line)}
+th.num,td.num{text-align:right}
+td{color:var(--slate)}
+td.num{color:var(--ink)}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#FBF9F6}
+tbody tr.sel td{background:#F3ECE6}
+tbody tr:last-child td{border-bottom:0}
+td .ph{font-family:var(--mono);font-size:12px;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+td.good{color:var(--good)} td.bad{color:var(--bad)}
+.tcap{font-size:12.5px;color:var(--dim);margin:8px 0 0}
+.empty{color:var(--dim);font-size:14px;margin:0}
+footer{margin-top:40px;font-size:12.5px;color:var(--dim)}
+
+@media (max-width:820px){
+  .wrap{padding:28px 18px 56px}
+  .zones,.res{grid-template-columns:1fr}
+}
+.cmp{margin-bottom:26px}
+.cmp table{font-size:13.5px}
+.cmp td.name{font-family:var(--font);color:var(--ink);font-weight:500}
+.cmp td.name small{color:var(--dim);font-weight:400;margin-left:6px}
+.cmp tbody tr.cur td{background:#F3ECE6}
+.cmp td.best{font-weight:700}
+.cmp td.err{color:var(--bad);font-family:var(--font);white-space:normal}
+.cmp td.wait{color:var(--dim);font-family:var(--font)}
+.detail-h{display:flex;align-items:baseline;gap:10px;margin:4px 0 14px;flex-wrap:wrap}
+.detail-h h4{margin:0;color:var(--ink);font-size:15px}
+.detail-h span{color:var(--dim);font-size:13px}
+.efrow{margin:0 0 22px}
+.opts + .opts{margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>EchoSeg</h1>
+      <p>Left-ventricle segmentation on CAMUS echocardiography, run on this machine.</p>
+    </div>
+    <div class="engine" id="engine"><span class="dot"></span><span id="engineText">Connecting to the engine</span></div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Models" id="tabs"></nav>
+  <div id="panel" class="panel" role="tabpanel"></div>
+
+  <section class="card" aria-labelledby="inTitle">
+    <h3 id="inTitle">Input</h3>
+    <div class="seg" role="group" aria-label="Input source">
+      <button type="button" data-src="files" aria-pressed="true">Your files</button>
+      <button type="button" data-src="example" aria-pressed="false">CAMUS test patient</button>
+    </div>
+
+    <div id="srcFiles">
+      <div class="zones">
+        <div class="zone" id="zImg" tabindex="0" role="button" aria-describedby="zImgH">
+          <div class="zt"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M2.5 11v2h11v-2"/></svg>Echo frames</div>
+          <p class="zh" id="zImgH">Drop a CAMUS half-sequence (.nii.gz) or one or more frames (.png, .jpg, .tif). Several images are read in file-name order.</p>
+          <ul id="lImg"></ul>
+          <input type="file" id="fImg" multiple accept=".nii,.gz,.png,.jpg,.jpeg,.gif,.tif,.tiff">
+        </div>
+        <div class="zone" id="zGt" tabindex="0" role="button" aria-describedby="zGtH">
+          <div class="zt"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M2.5 11v2h11v-2"/></svg>Expert masks <span class="opt">optional</span></div>
+          <p class="zh" id="zGtH">Matching ground truth, one mask per frame (label 1 = LV cavity). Adds Dice and boundary distances per frame.</p>
+          <ul id="lGt"></ul>
+          <input type="file" id="fGt" multiple accept=".nii,.gz,.png,.jpg,.jpeg,.gif,.tif,.tiff">
+        </div>
+      </div>
+      <label class="opts"><input type="checkbox" id="reverse"> The clip is stored ES to ED; reverse it before segmenting</label>
+    </div>
+
+    <div id="srcExample" hidden>
+      <div class="picker">
+        <label>Patient<select id="pPid"></select></label>
+        <label>View<select id="pView"><option value="4CH">Apical 4-chamber</option><option value="2CH">Apical 2-chamber</option></select></label>
+        <label>Frames<select id="pMode"><option value="sequence">ED to ES clip</option><option value="ED">ED frame</option><option value="ES">ES frame</option></select></label>
+        <span class="meta" id="pMeta"></span>
+      </div>
+      <label class="opts"><input type="checkbox" id="withEf" checked> Also estimate biplane EF (uses both views of this patient)</label>
+    </div>
+
+    <div class="action">
+      <button class="btn" id="run" type="button" disabled>Run all models</button>
+      <span class="hint" id="hint"></span>
+      <span class="status" id="status" hidden><span id="statusText"></span><span class="mono" id="statusTime"></span></span>
+    </div>
+    <div class="bar" id="bar" aria-hidden="true"><i></i></div>
+    <p class="err" id="err" role="alert" hidden></p>
+  </section>
+
+  <section class="card" id="results" aria-labelledby="resTitle" aria-live="polite">
+    <h3 id="resTitle">Results</h3>
+    <p class="empty" id="resEmpty">Press Run all models to segment the input with every model and compare them here.</p>
+    <div id="resBody" hidden>
+      <div class="cmp" id="cmp"></div>
+      <div id="detail"></div>
+    </div>
+  </section>
+
+  <footer>CAMUS dataset: Leclerc et al., IEEE Transactions on Medical Imaging, 2019. Models trained on the official 400/50/50 patient split.</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ------------------------------------------------------------ storage: the selected tab only, never results
+  var KEY = "echoseg.tab";
+  function loadTab() { try { return window.localStorage.getItem(KEY); } catch (e) { return null; } }
+  function saveTab(id) { try { window.localStorage.setItem(KEY, id); } catch (e) { /* storage unavailable */ } }
+  // Inputs and results are restored together after a reload. localStorage cannot hold File objects, so
+  // restoring numbers from there would put them above empty drop zones and read as a bug. IndexedDB can
+  // store the dropped files themselves, so the last inputs (files included) and their results are saved
+  // there as one record and always come back together, or not at all.
+  var DB = { name: "echoseg", store: "state", key: "last" };
+  function idb() {
+    return new Promise(function (res, rej) {
+      try {
+        var r = indexedDB.open(DB.name, 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore(DB.store); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+      } catch (e) { rej(e); }
+    });
+  }
+  async function idbPut(v) {
+    try {
+      var db = await idb();
+      await new Promise(function (res, rej) {
+        var t = db.transaction(DB.store, "readwrite"); t.objectStore(DB.store).put(v, DB.key);
+        t.oncomplete = res; t.onerror = function () { rej(t.error); }; t.onabort = function () { rej(t.error); };
+      });
+    } catch (e) { console.warn("save failed", e); }
+  }
+  async function idbGet() {
+    try {
+      var db = await idb();
+      return await new Promise(function (res, rej) {
+        var r = db.transaction(DB.store, "readonly").objectStore(DB.store).get(DB.key);
+        r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
+      });
+    } catch (e) { return null; }
+  }
+  var restoring = false;
+  function saveState() {
+    if (restoring || S.running) return;
+    var done = S.runs && Object.keys(S.runs).every(function (k) { return S.runs[k].state === "done" || S.runs[k].state === "error"; });
+    idbPut({
+      v: 1, source: S.source, images: S.images.slice(), gt: S.gt.slice(), reverse: $("reverse").checked,
+      pid: $("pPid").value, view: $("pView").value, mode: $("pMode").value, withEf: $("withEf").checked,
+      runs: done ? S.runs : null
+    });
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var OK_EXT = /\.(nii|nii\.gz|png|jpe?g|gif|tiff?)$/i;
+
+  var S = {
+    models: [], tab: null, source: "files", images: [], gt: [], examples: [],
+    running: false, ctrl: null, timer: null, t0: 0,
+    runs: null,          // { modelId: { seg, ef, err, state: "wait"|"run"|"done"|"error" } } for the current inputs
+    frame: 0, play: null, imgs: [], imgsFor: null
+  };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function f(v, d) { return v == null || isNaN(v) ? "–" : Number(v).toFixed(d == null ? 3 : d); }
+  function size(b) { return b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(0) + " KB" : (b / 1048576).toFixed(1) + " MB"; }
+  function byId(id) { for (var i = 0; i < S.models.length; i++) if (S.models[i].id === id) return S.models[i]; return null; }
+  function model() { return byId(S.tab); }
+  function available() { return S.models.filter(function (m) { return m.available; }); }
+
+  async function api(url, opt) {
+    var r = await fetch(url, opt);
+    if (!r.ok) {
+      var msg = r.status + " " + r.statusText;
+      try { var j = await r.json(); if (j.detail) msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch (e) { /* not JSON */ }
+      throw new Error(msg);
+    }
+    return r.json();
+  }
+
+  // ------------------------------------------------------------ tabs (model description + which result to inspect)
+  function renderTabs() {
+    $("tabs").innerHTML = S.models.map(function (m) {
+      var sel = m.id === S.tab;
+      return '<button class="tab" role="tab" id="tab-' + esc(m.id) + '" data-id="' + esc(m.id) + '" aria-selected="' + sel +
+        '" aria-controls="panel" tabindex="' + (sel ? 0 : -1) + '">' + esc(m.name) +
+        (m.available ? "" : '<span class="nw">no weights</span>') + "</button>";
+    }).join("");
+    $("panel").setAttribute("aria-labelledby", "tab-" + S.tab);
+  }
+  function selectTab(id, focus) {
+    if (id === S.tab) return;
+    S.tab = id; saveTab(id);
+    stopPlay();
+    renderTabs(); renderPanel(); renderCompare(); renderDetail();
+    if (focus) { var b = $("tab-" + id); if (b) b.focus(); }
+  }
+  $("tabs").addEventListener("click", function (e) { var b = e.target.closest(".tab"); if (b) selectTab(b.dataset.id); });
+  $("tabs").addEventListener("keydown", function (e) {
+    var i = S.models.findIndex(function (m) { return m.id === S.tab; }), n = S.models.length, j = -1;
+    if (e.key === "ArrowRight") j = (i + 1) % n; else if (e.key === "ArrowLeft") j = (i - 1 + n) % n;
+    else if (e.key === "Home") j = 0; else if (e.key === "End") j = n - 1;
+    if (j >= 0) { e.preventDefault(); selectTab(S.models[j].id, true); }
+  });
+  function renderPanel() {
+    var m = model(); if (!m) { $("panel").innerHTML = ""; return; }
+    var st = [];
+    if (m.params_m != null) st.push("<li><b>" + f(m.params_m, 2) + "</b>M parameters</li>");
+    if (m.dice_ed != null) st.push("<li><b>" + f(m.dice_ed) + "</b>test Dice at ED</li>");
+    if (m.dice_es != null) st.push("<li><b>" + f(m.dice_es) + "</b>test Dice at ES</li>");
+    if (m.inference_ms != null) st.push("<li><b>" + f(m.inference_ms, 1) + "</b>ms per " + (m.input === "sequence" ? "frame" : "image") + " on the training GPU</li>");
+    $("panel").innerHTML =
+      '<div class="head"><h2>' + esc(m.name) + '</h2><span class="role">' + esc(m.role) + "</span></div>" +
+      '<p class="desc">' + esc(m.short) + "</p>" +
+      (m.citation ? '<p class="cite">' + esc(m.citation) + "</p>" : "") +
+      (st.length ? '<ul class="stats">' + st.join("") + "</ul>" : "") +
+      (m.available ? "" : '<p class="note">This model has no trained weights in models/' + esc(m.id) + "/ yet.</p>");
+  }
+
+  // ------------------------------------------------------------ inputs
+  document.querySelectorAll(".seg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (S.running || S.source === b.dataset.src) return;
+      S.source = b.dataset.src;
+      document.querySelectorAll(".seg button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+      $("srcFiles").hidden = S.source !== "files";
+      $("srcExample").hidden = S.source !== "example";
+      inputsChanged();
+    });
+  });
+  function zone(zoneId, inputId, listId, key) {
+    var z = $(zoneId), inp = $(inputId);
+    z.addEventListener("click", function (e) { if (!e.target.closest(".x") && !S.running) inp.click(); });
+    z.addEventListener("keydown", function (e) {
+      if ((e.key === "Enter" || e.key === " ") && e.target === z && !S.running) { e.preventDefault(); inp.click(); }
+    });
+    ["dragenter", "dragover"].forEach(function (t) { z.addEventListener(t, function (e) { e.preventDefault(); if (!S.running) z.classList.add("over"); }); });
+    ["dragleave", "dragend"].forEach(function (t) { z.addEventListener(t, function (e) { if (!z.contains(e.relatedTarget)) z.classList.remove("over"); }); });
+    z.addEventListener("drop", function (e) {
+      e.preventDefault(); z.classList.remove("over");
+      if (!S.running && e.dataTransfer && e.dataTransfer.files.length) add(key, e.dataTransfer.files);
+    });
+    inp.addEventListener("change", function () { if (inp.files.length) add(key, inp.files); inp.value = ""; });
+    $(listId).addEventListener("click", function (e) {
+      var x = e.target.closest(".x"); if (!x || S.running) return;
+      e.stopPropagation(); S[key].splice(Number(x.dataset.i), 1); renderFiles(); inputsChanged();
+    });
+  }
+  function add(key, list) {
+    var have = {};
+    S[key].forEach(function (x) { have[x.name + ":" + x.size] = 1; });
+    Array.prototype.forEach.call(list, function (x) { if (!have[x.name + ":" + x.size]) S[key].push(x); });
+    S[key].sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
+    renderFiles(); inputsChanged();
+  }
+  function renderFiles() {
+    [["images", "lImg"], ["gt", "lGt"]].forEach(function (p) {
+      $(p[1]).innerHTML = S[p[0]].map(function (x, i) {
+        var bad = !OK_EXT.test(x.name);
+        return '<li class="' + (bad ? "badf" : "") + '"><span class="fn" title="' + esc(x.name) + '">' + esc(x.name) + "</span>" +
+          '<span class="fs">' + (bad ? "unsupported" : size(x.size)) + "</span>" +
+          '<button class="x" type="button" data-i="' + i + '" aria-label="Remove ' + esc(x.name) + '">×</button></li>';
+      }).join("");
+    });
+  }
+  zone("zImg", "fImg", "lImg", "images");
+  zone("zGt", "fGt", "lGt", "gt");
+  ["reverse", "withEf"].forEach(function (id) { $(id).addEventListener("change", inputsChanged); });
+  window.addEventListener("dragover", function (e) { e.preventDefault(); });
+  window.addEventListener("drop", function (e) { e.preventDefault(); });
+
+  function renderExamples() {
+    $("pPid").innerHTML = S.examples.map(function (x) {
+      return '<option value="' + esc(x.id) + '">' + esc(x.id.replace("patient", "Patient ")) + "</option>";
+    }).join("");
+    exampleMeta();
+  }
+  function exampleMeta() {
+    var x = S.examples.find(function (e) { return e.id === $("pPid").value; });
+    if (!x) { $("pMeta").textContent = ""; return; }
+    var v = x.views[$("pView").value] || {}, bits = [];
+    if (v.quality) bits.push(v.quality + " image quality");
+    if (v.frames) bits.push(v.frames + " frames");
+    if (x.ef != null) bits.push("reference EF " + Math.round(x.ef) + "%");
+    $("pMeta").textContent = bits.join(", ");
+  }
+  ["pPid", "pView", "pMode"].forEach(function (id) { $(id).addEventListener("change", function () { exampleMeta(); inputsChanged(); }); });
+
+  function inputsChanged() { clearResults(); validate(); saveState(); }
+
+  function validate() {
+    var why = "", note = "";
+    if (!S.models.length) why = "Waiting for the engine.";
+    else if (!available().length) why = "No model has trained weights yet.";
+    else if (S.source === "files") {
+      var bad = S.images.concat(S.gt).filter(function (x) { return !OK_EXT.test(x.name); });
+      if (!S.images.length) why = "Add echo frames to continue.";
+      else if (bad.length) why = "Remove the unsupported file" + (bad.length > 1 ? "s" : "") + " to continue.";
+    } else if (!$("pPid").value) why = "No test patients found in examples/.";
+    else if ($("pMode").value !== "sequence") note = "Single frame: the temporal models get no context from the clip.";
+    $("run").disabled = !!why || S.running;
+    $("hint").textContent = S.running ? "" : (why || note);
+  }
+
+  // ------------------------------------------------------------ run every model
+  function setRunning(on) {
+    S.running = on;
+    $("run").innerHTML = on ? '<span class="spin" aria-hidden="true"></span><span>Running</span>' : "Run all models";
+    $("status").hidden = !on;
+    $("bar").classList.toggle("on", on);
+    document.querySelectorAll(".seg button, #reverse, #withEf, #pPid, #pView, #pMode").forEach(function (x) { x.disabled = on; });
+    clearInterval(S.timer);
+    if (on) {
+      S.t0 = performance.now();
+      var tick = function () { $("statusTime").textContent = " " + ((performance.now() - S.t0) / 1000).toFixed(1) + " s"; };
+      tick(); S.timer = setInterval(tick, 100);
+    }
+    validate();
+  }
+  function status(t) { $("statusText").textContent = t; }
+
+  function segRequest(m) {
+    var fd = new FormData();
+    if (S.source === "files") {
+      S.images.forEach(function (x) { fd.append("images", x, x.name); });
+      S.gt.forEach(function (x) { fd.append("ground_truth", x, x.name); });
+      fd.append("reverse", String($("reverse").checked));
+      return ["/api/models/" + encodeURIComponent(m.id) + "/predict", fd];
+    }
+    fd.append("view", $("pView").value);
+    fd.append("mode", $("pMode").value);
+    return ["/api/models/" + encodeURIComponent(m.id) + "/examples/" + encodeURIComponent($("pPid").value), fd];
+  }
+
+  $("run").addEventListener("click", async function () {
+    if ($("run").disabled) return;
+    clearResults();
+    var list = available(), withEf = S.source === "example" && $("withEf").checked;
+    S.runs = {};
+    list.forEach(function (m) { S.runs[m.id] = { state: "wait" }; });
+    $("resEmpty").hidden = true; $("resBody").hidden = false;
+    renderCompare(); renderDetail();
+    setRunning(true);
+    var ctrl = new AbortController(); S.ctrl = ctrl;
+    try {
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i], r = S.runs[m.id];
+        r.state = "run"; renderCompare(); if (m.id === S.tab) renderDetail();
+        status("Model " + (i + 1) + " of " + list.length + ": " + m.name);
+        try {
+          var q = segRequest(m);
+          r.seg = await api(q[0], { method: "POST", body: q[1], signal: ctrl.signal });
+          if (withEf) {
+            status("Model " + (i + 1) + " of " + list.length + ": " + m.name + ", biplane EF");
+            r.ef = await api("/api/models/" + encodeURIComponent(m.id) + "/examples/" + encodeURIComponent($("pPid").value) + "/ef",
+              { method: "POST", signal: ctrl.signal });
+          }
+          r.state = "done";
+        } catch (e) {
+          if (e.name === "AbortError") throw e;
+          r.state = "error"; r.err = e.message || String(e);
+        }
+        if (S.ctrl !== ctrl) return;
+        renderCompare(); if (m.id === S.tab) renderDetail();
+      }
+    } catch (e) {
+      if (e.name !== "AbortError") { $("err").textContent = e.message || String(e); $("err").hidden = false; }
+    } finally {
+      if (S.ctrl === ctrl) { S.ctrl = null; setRunning(false); saveState(); }
+    }
+  });
+
+  function clearResults() {
+    stopPlay();
+    if (S.ctrl) { S.ctrl.abort(); S.ctrl = null; }
+    if (S.running) setRunning(false);
+    S.runs = null; S.imgs = []; S.imgsFor = null; S.frame = 0;
+    $("cmp").innerHTML = ""; $("detail").innerHTML = "";
+    $("resBody").hidden = true; $("resEmpty").hidden = false; $("err").hidden = true;
+  }
+
+  // ------------------------------------------------------------ comparison table (all models)
+  function keyStats(r) {
+    var o = {};
+    if (!r || !r.seg) return o;
+    var fr = r.seg.frames, s = r.seg.summary, first = fr[0], last = fr[fr.length - 1];
+    var lab = function (x) { return x.label || ""; };
+    fr.forEach(function (x) {
+      if (!x.metrics) return;
+      if (lab(x) === "ED" || (fr.length > 1 && x === first)) { o.edDice = x.metrics.Dice; o.edHd = x.metrics.HD; }
+      if (lab(x) === "ES" || (fr.length > 1 && x === last)) { o.esDice = x.metrics.Dice; o.esHd = x.metrics.HD; }
+      if (fr.length === 1 && !lab(x)) { o.edDice = x.metrics.Dice; o.edHd = x.metrics.HD; }
+    });
+    o.fac = s.fac_pct; o.jit = s.jitter_pct; o.ms = s.ms_per_frame;
+    if (r.ef && r.ef.pred) o.ef = r.ef.pred.ef;
+    return o;
+  }
+  function renderCompare() {
+    if (!S.runs) { $("cmp").innerHTML = ""; return; }
+    var ids = Object.keys(S.runs), st = {};
+    ids.forEach(function (id) { st[id] = keyStats(S.runs[id]); });
+    var any = function (k) { return ids.some(function (id) { return st[id][k] != null; }); };
+    var cols = [
+      ["edDice", "ED Dice", 3, "max"], ["esDice", "ES Dice", 3, "max"],
+      ["edHd", "ED HD", 2, "min"], ["esHd", "ES HD", 2, "min"],
+      ["fac", "Area change", 1, null], ["jit", "Jitter", 2, "min"],
+      ["ef", "Biplane EF", 1, null], ["ms", "ms / frame", 1, "min"]
+    ].filter(function (c) { return any(c[0]) || (c[0] === "ef" && S.source === "example" && $("withEf").checked); });
+    var best = {};
+    cols.forEach(function (c) {
+      if (!c[3]) return;
+      var vals = ids.map(function (id) { return st[id][c[0]]; }).filter(function (v) { return v != null; });
+      if (vals.length > 1) best[c[0]] = c[3] === "max" ? Math.max.apply(null, vals) : Math.min.apply(null, vals);
+    });
+    var ref = null;
+    ids.forEach(function (id) { var r = S.runs[id]; if (r.ef && ref == null) ref = r.ef; });
+    var head = "<tr><th>Model</th>" + cols.map(function (c) { return '<th class="num">' + c[1] + "</th>"; }).join("") + "</tr>";
+    var rows = ids.map(function (id) {
+      var m = byId(id), r = S.runs[id], o = st[id];
+      var cells;
+      if (r.state === "error") cells = '<td class="err" colspan="' + cols.length + '">' + esc(r.err) + "</td>";
+      else if (!r.seg) cells = '<td class="wait" colspan="' + cols.length + '">' + (r.state === "run" ? "Running" : "Waiting") + "</td>";
+      else cells = cols.map(function (c) {
+        var v = o[c[0]], b = best[c[0]] != null && v != null && Number(v).toFixed(c[2]) === Number(best[c[0]]).toFixed(c[2]);
+        return '<td class="num' + (b ? " best" : "") + '">' + f(v, c[2]) + "</td>";
+      }).join("");
+      return '<tr data-id="' + esc(id) + '" class="' + (id === S.tab ? "cur" : "") + '"><td class="name">' + esc(m.name) + "</td>" + cells + "</tr>";
+    }).join("");
+    var refLine = ref ? '<p class="tcap">Biplane EF from the expert masks: <span class="mono">' + f(ref.expert.ef, 1) + "%</span>" +
+      (ref.reference_ef != null ? ", CAMUS reference EF: <span class=\"mono\">" + f(ref.reference_ef, 0) + "%</span>" : "") + ".</p>" : "";
+    $("cmp").innerHTML = '<div class="tblwrap"><table><thead>' + head + "</thead><tbody id=\"cmpb\">" + rows + "</tbody></table></div>" +
+      '<p class="tcap">HD in mm; area change, jitter and EF in %. Best value per column in bold. Select a row or a tab to inspect that model below.</p>' + refLine;
+    $("cmpb").addEventListener("click", function (e) { var tr = e.target.closest("tr"); if (tr) selectTab(tr.dataset.id); });
+  }
+
+  // ------------------------------------------------------------ detail of the selected model
+  function renderDetail() {
+    stopPlay();
+    var d = $("detail"); if (!S.runs) { d.innerHTML = ""; return; }
+    var m = model(), r = S.runs[S.tab];
+    var h = '<div class="detail-h"><h4>' + esc(m ? m.name : "") + "</h4><span>frame by frame</span></div>";
+    if (!r) { d.innerHTML = h + '<p class="empty">This model was not run (no weights).</p>'; return; }
+    if (r.state === "error") { d.innerHTML = h + '<p class="err">' + esc(r.err) + "</p>"; return; }
+    if (!r.seg) { d.innerHTML = h + '<p class="empty">' + (r.state === "run" ? "Running this model now." : "Waiting for the models before it.") + "</p>"; return; }
+
+    var res = r.seg, s = res.summary, fr = res.frames, hasGt = fr.some(function (x) { return x.metrics; });
+    var unit = fr[0] && fr[0].metrics_unit === "px" ? "px" : "mm";
+    var aUnit = s.area_unit, ma = function (x) { return aUnit === "px" ? x.area_px : x.area_mm2; };
+    var cells = [["Frames", s.n_frames, ""], ["Image size", s.width + "×" + s.height, ""], ["Inference", f(s.latency_ms, 0), " ms"],
+      ["Per frame", f(s.ms_per_frame, 1), " ms"], ["Device", esc(s.device), ""]];
+    if (s.fac_pct != null) cells.push(["Area change ED to ES", f(s.fac_pct, 1), " %" + (s.gt_fac_pct != null ? " <small>reference " + f(s.gt_fac_pct, 1) + "</small>" : "")]);
+    if (s.jitter_pct != null) cells.push(["Jitter", f(s.jitter_pct, 2), " %"]);
+    if (s.growth_steps_pct != null) cells.push(["Growth steps", f(s.growth_steps_pct, 1), " %"]);
+    if (r.ef && r.ef.pred) {
+      cells.push(["Biplane EF", f(r.ef.pred.ef, 1), " % <small>expert masks " + f(r.ef.expert.ef, 1) + "</small>"]);
+      cells.push(["EDV / ESV", f(r.ef.pred.edv, 0) + " / " + f(r.ef.pred.esv, 0), " ml <small>expert " + f(r.ef.expert.edv, 0) + " / " + f(r.ef.expert.esv, 0) + "</small>"]);
+    }
+    var head = "<tr><th>Frame</th><th>Phase</th><th class=num>Area (" + esc(aUnit) + ")</th>" +
+      (hasGt ? "<th class=num>Ref. area</th><th class=num>Dice</th><th class=num>IoU</th><th class=num>HD95 (" + unit +
+        ")</th><th class=num>HD (" + unit + ")</th><th class=num>ASD (" + unit + ")</th>" : "") + "</tr>";
+    var rows = fr.map(function (x, i) {
+      var me = x.metrics || {}, dv = me.Dice, dc = dv == null ? "" : dv >= 0.93 ? " good" : dv < 0.85 ? " bad" : "";
+      var ga = aUnit === "px" ? x.gt_area_px : x.gt_area_mm2;
+      return '<tr data-i="' + i + '"><td class="num">' + (i + 1) + "</td><td>" + (x.label ? '<span class="ph">' + esc(x.label) + "</span>" : "") +
+        "</td><td class=num>" + f(ma(x), 1) + "</td>" +
+        (hasGt ? "<td class=num>" + (x.metrics ? f(ga, 1) : "–") + '</td><td class="num' + dc + '">' + f(dv) + "</td><td class=num>" + f(me.IoU) +
+          "</td><td class=num>" + f(me.HD95, 2) + "</td><td class=num>" + f(me.HD, 2) + "</td><td class=num>" + f(me.ASD, 2) + "</td>" : "") + "</tr>";
+    }).join("");
+    var notes = [];
+    if (res.warning) notes.push(res.warning);
+    (res.notes || []).forEach(function (n) { notes.push(n); });
+    if (res.source && res.source.gt_kind && fr.length > 1) notes.push("Reference masks: " + res.source.gt_kind + ".");
+    d.innerHTML = h +
+      '<dl class="summary">' + cells.map(function (c) { return "<div><dt>" + c[0] + "</dt><dd>" + c[1] + c[2] + "</dd></div>"; }).join("") + "</dl>" +
+      '<div class="res"><div class="viewer"><canvas id="cv" aria-label="Echo frame with the predicted LV contour"></canvas>' +
+      (fr.length > 1 ? '<div class="vctl"><button class="btn ghost" id="prev" type="button" aria-label="Previous frame">‹</button>' +
+        '<button class="btn ghost" id="play" type="button">Play</button><button class="btn ghost" id="next" type="button" aria-label="Next frame">›</button>' +
+        '<input type="range" id="slider" min="0" max="' + (fr.length - 1) + '" value="0" aria-label="Frame"><span class="fl" id="fl"></span></div>' : "") +
+      '<div class="legend"><span><i></i>Prediction</span>' + (hasGt ? '<span><i class="gt"></i>Reference</span>' : "") + "</div></div>" +
+      '<div><div class="tblwrap"><table><thead>' + head + "</thead><tbody id=tb>" + rows + "</tbody></table></div>" +
+      (hasGt ? '<p class="tcap">Dice in green at or above intra-observer agreement (0.93), in red below 0.85.</p>' : "") + "</div></div>" +
+      notes.map(function (n) { return '<p class="note">' + esc(n) + "</p>"; }).join("");
+
+    S.imgsFor = S.tab;
+    S.imgs = fr.map(function (x) { var im = new Image(); im.onload = function () { if (S.imgsFor === m.id) draw(); }; im.src = "data:image/jpeg;base64," + x.image; return im; });
+    if (S.frame >= fr.length) S.frame = 0;
+    $("tb").addEventListener("click", function (e) { var tr = e.target.closest("tr"); if (tr) { stopPlay(); show(Number(tr.dataset.i)); } });
+    if (fr.length > 1) {
+      $("slider").addEventListener("input", function () { stopPlay(); show(Number(this.value)); });
+      $("prev").addEventListener("click", function () { stopPlay(); show((S.frame - 1 + fr.length) % fr.length); });
+      $("next").addEventListener("click", function () { stopPlay(); show((S.frame + 1) % fr.length); });
+      $("play").addEventListener("click", function () { S.play ? stopPlay() : startPlay(); });
+    }
+    show(S.frame);
+  }
+  function cur() { var r = S.runs && S.runs[S.tab]; return r && r.seg; }
+  function show(i) {
+    var res = cur(); if (!res) return;
+    S.frame = i;
+    var fr = res.frames;
+    if ($("slider")) { $("slider").value = i; $("fl").textContent = (i + 1) + " / " + fr.length + (fr[i].label ? " " + fr[i].label : ""); }
+    document.querySelectorAll("#tb tr").forEach(function (tr) { tr.classList.toggle("sel", Number(tr.dataset.i) === i); });
+    var row = document.querySelector('#tb tr[data-i="' + i + '"]');
+    if (row && S.play) row.scrollIntoView({ block: "nearest" });
+    draw();
+  }
+  function draw() {
+    var cv = $("cv"), res = cur(); if (!cv || !res) return;
+    var s = res.summary, x = res.frames[S.frame], im = S.imgs[S.frame];
+    var w = cv.clientWidth, h = Math.round(w * s.height / s.width), dpr = window.devicePixelRatio || 1;
+    cv.style.height = h + "px"; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    var c = cv.getContext("2d");
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = "#1c1416"; c.fillRect(0, 0, w, h);
+    if (im && im.complete && im.naturalWidth) c.drawImage(im, 0, 0, w, h);
+    var k = w / s.width;
+    function poly(lines, color, dash, lw) {
+      c.save(); c.strokeStyle = color; c.lineWidth = lw; c.setLineDash(dash); c.lineJoin = "round";
+      (lines || []).forEach(function (l) {
+        if (l.length < 2) return;
+        c.beginPath(); c.moveTo(l[0][0] * k, l[0][1] * k);
+        for (var j = 1; j < l.length; j++) c.lineTo(l[j][0] * k, l[j][1] * k);
+        c.closePath(); c.stroke();
+      });
+      c.restore();
+    }
+    if (x.gt) poly(x.gt, "rgba(247,244,240,.85)", [5, 4], 1.5);
+    poly(x.pred, "#C08552", [], 2);
+  }
+  function startPlay() {
+    var n = cur().frames.length;
+    $("play").textContent = "Pause";
+    S.play = setInterval(function () { show((S.frame + 1) % n); }, 90);
+  }
+  function stopPlay() { if (S.play) { clearInterval(S.play); S.play = null; if ($("play")) $("play").textContent = "Play"; } }
+  window.addEventListener("resize", function () { draw(); });
+
+  // ------------------------------------------------------------ boot
+  async function boot() {
+    try {
+      var h = await api("/api/health");
+      $("engine").className = "engine ok";
+      $("engineText").innerHTML = 'Engine ready on <span class="mono">' + esc(h.device) + "</span>";
+    } catch (e) {
+      $("engine").className = "engine down"; $("engineText").textContent = "Engine not reachable";
+    }
+    try {
+      var res = await Promise.all([api("/api/models"), api("/api/examples").catch(function () { return []; })]);
+      S.models = res[0]; S.examples = res[1];
+    } catch (e) { $("err").textContent = "Could not load the models: " + e.message; $("err").hidden = false; }
+    var saved = loadTab();
+    S.tab = S.models.some(function (m) { return m.id === saved; }) ? saved : (S.models[0] && S.models[0].id);
+    renderTabs(); renderPanel(); renderExamples(); renderFiles(); validate();
+    await restore();
+  }
+  async function restore() {
+    var st = await idbGet();
+    if (!st || st.v !== 1) return;
+    restoring = true;
+    try {
+      if (st.source === "example" || st.source === "files") {
+        S.source = st.source;
+        document.querySelectorAll(".seg button").forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.src === S.source)); });
+        $("srcFiles").hidden = S.source !== "files";
+        $("srcExample").hidden = S.source !== "example";
+      }
+      S.images = (st.images || []).filter(function (x) { return x instanceof Blob; });
+      S.gt = (st.gt || []).filter(function (x) { return x instanceof Blob; });
+      $("reverse").checked = !!st.reverse;
+      if (st.pid && S.examples.some(function (e) { return e.id === st.pid; })) $("pPid").value = st.pid;
+      if (st.view) $("pView").value = st.view;
+      if (st.mode) $("pMode").value = st.mode;
+      $("withEf").checked = st.withEf !== false;
+      exampleMeta(); renderFiles();
+      // results come back only if every model they mention still exists
+      if (st.runs && Object.keys(st.runs).every(function (id) { return byId(id); })) {
+        S.runs = st.runs;
+        $("resEmpty").hidden = true; $("resBody").hidden = false;
+        renderCompare(); renderDetail();
+      }
+      validate();
+    } finally { restoring = false; }
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
