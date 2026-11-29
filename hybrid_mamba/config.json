@@ -1,0 +1,31 @@
+{
+ "order": 2,
+ "name": "Hybrid spatial Mamba",
+ "role": "Ablation: spatial Mamba",
+ "kind": "hybrid",
+ "base": 16,
+ "weights": "model.pt",
+ "color": "#f47230",
+ "reference": "unet",
+ "short": "U-Net with Mamba blocks that scan across the pixels of each frame at the two deepest levels.",
+ "description": [
+  "Tests whether long-range spatial context from Mamba helps on single frames. Convolutions keep the high-resolution stages; 4-direction selective-scan (VSS) blocks are added at 1/8 and 1/16 resolution.",
+  "Result: on par with the U-Net on Dice and boundary distances, with tighter contours at ED (higher precision), at about 6× the inference time and 7.5× the GPU memory."
+ ],
+ "architecture": [
+  "Input: one 256×256 grayscale frame",
+  "Levels 0–2: the U-Net's conv blocks",
+  "Levels 3 and 4 (32×32, 16×16): conv block + one VSS block — LayerNorm, Mamba (S6) scans over rows and columns, forward and backward, then a depthwise-conv FFN",
+  "Decoder and output: as the U-Net"
+ ],
+ "training": {
+  "Data": "Same as the U-Net",
+  "Loss": "Cross-entropy + Dice",
+  "Optimiser": "AdamW, one-cycle LR 1e-3",
+  "Epochs": "60, batch 16"
+ },
+ "notes": [
+  "Training time is inflated: the pure-PyTorch scan exceeded GPU memory at batch 16 and spilled into system RAM."
+ ],
+ "citation": "Liu et al. VMamba: Visual State Space Model. NeurIPS 2024."
+}
